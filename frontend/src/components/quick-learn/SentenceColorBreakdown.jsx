@@ -1,169 +1,155 @@
-import { Volume2, Pause } from 'lucide-react'
-
-// Paleta de estilos de colores semánticos para roles sintácticos y gramaticales
-const COLOR_STYLES = {
-  blue: {
-    bg: 'bg-blue-500/15 dark:bg-blue-500/25',
-    text: 'text-blue-700 dark:text-blue-300',
-    border: 'border-blue-300 dark:border-blue-700',
-    pillBg: 'bg-blue-600 text-white',
-  },
-  emerald: {
-    bg: 'bg-emerald-500/15 dark:bg-emerald-500/25',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    border: 'border-emerald-300 dark:border-emerald-700',
-    pillBg: 'bg-emerald-600 text-white',
-  },
-  amber: {
-    bg: 'bg-amber-500/15 dark:bg-amber-500/25',
-    text: 'text-amber-800 dark:text-amber-300',
-    border: 'border-amber-300 dark:border-amber-700',
-    pillBg: 'bg-amber-600 text-white',
-  },
-  purple: {
-    bg: 'bg-purple-500/15 dark:bg-purple-500/25',
-    text: 'text-purple-700 dark:text-purple-300',
-    border: 'border-purple-300 dark:border-purple-700',
-    pillBg: 'bg-purple-600 text-white',
-  },
-  rose: {
-    bg: 'bg-rose-500/15 dark:bg-rose-500/25',
-    text: 'text-rose-700 dark:text-rose-300',
-    border: 'border-rose-300 dark:border-rose-700',
-    pillBg: 'bg-rose-600 text-white',
-  },
-  teal: {
-    bg: 'bg-teal-500/15 dark:bg-teal-500/25',
-    text: 'text-teal-700 dark:text-teal-300',
-    border: 'border-teal-300 dark:border-teal-700',
-    pillBg: 'bg-teal-600 text-white',
-  },
-  cyan: {
-    bg: 'bg-cyan-500/15 dark:bg-cyan-500/25',
-    text: 'text-cyan-700 dark:text-cyan-300',
-    border: 'border-cyan-300 dark:border-cyan-700',
-    pillBg: 'bg-cyan-600 text-white',
-  },
-  indigo: {
-    bg: 'bg-indigo-500/15 dark:bg-indigo-500/25',
-    text: 'text-indigo-700 dark:text-indigo-300',
-    border: 'border-indigo-300 dark:border-indigo-700',
-    pillBg: 'bg-indigo-600 text-white',
-  },
-  slate: {
-    bg: 'bg-slate-200/60 dark:bg-slate-700/60',
-    text: 'text-slate-800 dark:text-slate-200',
-    border: 'border-slate-300 dark:border-slate-600',
-    pillBg: 'bg-slate-700 dark:bg-slate-300 text-white dark:text-slate-900',
-  },
-}
-
-// Etiquetas abreviadas y legibles en español para cada rol gramatical
-const ROLE_LABELS = {
-  subject: 'Sujeto',
-  verb: 'Verbo',
-  auxiliary: 'Auxiliar',
-  object: 'Objeto',
-  complement: 'Complemento',
-  adjunct: 'Circunstancial',
-  determiner: 'Determinante',
-  modifier: 'Modificador',
-  noun: 'Sustantivo',
-  connector: 'Conector',
-  negation: 'Negación',
-  question: 'Interrogativo',
-  particle: 'Partícula',
-  preposition: 'Preposición',
-  focus: 'Foco',
-  relative: 'Relativo',
-  clause: 'Proposición',
-  phrase: 'Frase en bloque',
-  punctuation: 'Puntuación',
-}
+import { useState } from 'react'
+import { Volume2, Pause, Eye, EyeOff } from 'lucide-react'
+import {
+  ROLE_COLOR_STYLES,
+  ROLE_LABELS,
+  ROLE_DEFAULT_COLORS,
+} from '../../core/utils/grammarRoles'
 
 export const SentenceColorBreakdown = ({
   sentence,
   onPlayAudio,
   isPlaying = false,
   showLabel = true,
+  hideTranslation = false,
+  activeRole = null,
+  onRoleSelect,
+  variant = 'editorial',
 }) => {
+  const [peekKey, setPeekKey] = useState(null)
+
   if (!sentence) return null
 
+  const currentKey = `${hideTranslation}:${sentence.en || ''}`
+  const peekTranslation = peekKey === currentKey
   const tokens = sentence.tokens || []
+  const isCompact = variant === 'compact'
+  const showEs = !hideTranslation || peekTranslation
 
   return (
-    <div className="flex flex-col gap-3 p-4 md:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs text-left">
-      {/* Contenedor principal de tokens y botón TTS */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-wrap items-end gap-x-1 gap-y-3 pt-1">
+    <div
+      className={`flex flex-col text-left ${
+        isCompact ? 'gap-2 py-1' : 'gap-2.5 py-4 first:pt-1 last:pb-1'
+      }`}
+    >
+      {/* Fila principal: tokens en secuencia + botón de audio discreto */}
+      <div className="flex items-start justify-between gap-4">
+        <div
+          className={`flex flex-wrap items-end ${
+            isCompact ? 'gap-x-1 gap-y-2' : 'gap-x-1.5 gap-y-3'
+          }`}
+        >
           {tokens.map((token, idx) => {
-            // Manejo de espacios en blanco
+            // Espacios en blanco explícitos
             if (token.role === 'punctuation' && token.text.trim() === '') {
               return (
-                <span key={idx} className="inline-block w-1.5 md:w-2 select-none">
+                <span key={idx} className="inline-block w-1.5 select-none" aria-hidden="true">
                   {' '}
                 </span>
               )
             }
 
-            // Manejo de signos de puntuación (puntos, comas, etc.)
+            // Signos de puntuación
             if (token.role === 'punctuation' || (!token.color && !token.role)) {
               return (
                 <span
                   key={idx}
-                  className="text-base md:text-lg font-bold text-slate-500 dark:text-slate-400 self-center px-0.5"
+                  className={`${
+                    isCompact ? 'text-base' : 'text-lg'
+                  } font-semibold text-slate-400 dark:text-slate-500 self-start pt-0.5 select-text`}
                 >
                   {token.text}
                 </span>
               )
             }
 
-            const styles = COLOR_STYLES[token.color] || COLOR_STYLES.slate
+            const styles =
+              ROLE_COLOR_STYLES[token.color] ||
+              ROLE_COLOR_STYLES[ROLE_DEFAULT_COLORS[token.role]] ||
+              ROLE_COLOR_STYLES.slate
             const roleLabel = ROLE_LABELS[token.role] || token.role
+            const isHighlighted = activeRole && activeRole === token.role
+            const isDimmed = activeRole && activeRole !== token.role
+
+            const handleTokenClick = () => {
+              if (!onRoleSelect) return
+              onRoleSelect(activeRole === token.role ? null : token.role)
+            }
 
             return (
-              <div key={idx} className="flex flex-col items-center">
+              <span
+                key={idx}
+                onClick={onRoleSelect ? handleTokenClick : undefined}
+                title={roleLabel}
+                className={`inline-flex flex-col items-center transition-opacity duration-150 ${
+                  onRoleSelect ? 'cursor-pointer' : ''
+                } ${isDimmed ? 'opacity-35' : 'opacity-100'}`}
+              >
                 <span
-                  className={`px-2.5 py-0.5 rounded-xl border font-bold text-base md:text-lg transition-transform hover:scale-105 select-text ${styles.bg} ${styles.text} ${styles.border}`}
+                  className={`px-2 py-0.5 rounded-md font-semibold tracking-normal leading-snug select-text transition-all ${
+                    isCompact ? 'text-[0.95rem]' : 'text-base md:text-[1.1rem]'
+                  } ${styles.token} ${isHighlighted ? styles.activeRing : ''}`}
                 >
                   {token.text}
                 </span>
                 {showLabel && roleLabel && (
                   <span
-                    className={`text-[9px] uppercase font-black px-1.5 py-0.2 rounded-md mt-1 tracking-wider shadow-2xs ${styles.pillBg}`}
-                    title={roleLabel}
+                    className={`text-[0.6875rem] font-semibold mt-1 leading-none tracking-tight ${styles.label}`}
                   >
                     {roleLabel}
                   </span>
                 )}
-              </div>
+              </span>
             )
           })}
         </div>
 
-        {/* Botón de reproducción de audio con Piper TTS */}
+        {/* Botón Piper TTS */}
         {onPlayAudio && sentence.en && (
           <button
             type="button"
             onClick={() => onPlayAudio(sentence.en)}
-            className={`p-2.5 rounded-xl font-bold transition-all shrink-0 shadow-xs cursor-pointer ${
+            className={`p-2 rounded-lg transition-colors shrink-0 cursor-pointer mt-0.5 ${
               isPlaying
-                ? 'bg-amber-500 text-white animate-pulse'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-slate-700 hover:text-amber-600'
+                ? 'bg-amber-500 text-white shadow-xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/10'
             }`}
-            title="Escuchar pronunciación con Piper TTS"
-            aria-label="Escuchar pronunciación"
+            title={isPlaying ? 'Detener audio' : 'Escuchar pronunciación (Piper TTS)'}
+            aria-label={isPlaying ? 'Detener audio' : `Escuchar: ${sentence.en}`}
           >
             {isPlaying ? <Pause size={16} /> : <Volume2 size={16} />}
           </button>
         )}
       </div>
 
-      {/* Traducción al español */}
+      {/* Traducción al español (con soporte Active Recall) */}
       {sentence.es && (
-        <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 font-medium pl-2 border-l-2 border-amber-400 dark:border-amber-500">
-          {sentence.es}
-        </p>
+        <div className="flex items-center gap-2 min-h-[1.35rem]">
+          {showEs ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed text-pretty">
+              {sentence.es}
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPeekKey(currentKey)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+            >
+              <Eye size={13} />
+              <span>Revelar traducción</span>
+            </button>
+          )}
+          {hideTranslation && peekTranslation && (
+            <button
+              type="button"
+              onClick={() => setPeekKey(null)}
+              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer ml-1"
+              title="Volver a ocultar traducción"
+            >
+              <EyeOff size={12} />
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

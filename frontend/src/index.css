@@ -10,6 +10,14 @@
 @custom-variant dark (&:is(.dark *));
 
 @layer base {
+  :root {
+    color-scheme: light;
+    scrollbar-color: #64748b #f1f5f9;
+  }
+  .dark {
+    color-scheme: dark;
+    scrollbar-color: #64748b #0f172a;
+  }
   body {
     @apply bg-slate-50 text-slate-900 transition-colors duration-300;
   }

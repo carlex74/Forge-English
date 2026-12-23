@@ -28,6 +28,68 @@ export const CATEGORY_METADATA = {
   learning: { label: 'Estrategias de Aprendizaje', icon: 'GraduationCap', color: 'amber' },
 }
 
+export const CATEGORY_GROUPS = [
+  {
+    id: 'all',
+    label: 'Todas',
+    categories: [],
+  },
+  {
+    id: 'grammar',
+    label: 'Gramática',
+    categories: [
+      'verbs',
+      'sentences',
+      'adjectives',
+      'conditionals',
+      'passive_reported',
+      'prepositions',
+      'pronouns',
+      'connectors',
+      'nouns',
+    ],
+  },
+  {
+    id: 'vocabulary',
+    label: 'Vocabulario y Matices',
+    categories: ['vocabulary', 'semantics', 'pragmatics', 'sociolinguistics'],
+  },
+  {
+    id: 'skills',
+    label: 'Habilidades',
+    categories: ['speaking', 'listening', 'reading', 'writing', 'pronunciation'],
+  },
+  {
+    id: 'strategy',
+    label: 'Estudio y Mediación',
+    categories: ['learning', 'literacy', 'mediation'],
+  },
+]
+
+export const PITFALL_KIND_METADATA = {
+  grammar: { label: 'Error gramatical', isError: true, tone: 'rose' },
+  standard_usage: { label: 'Uso no estándar', isError: true, tone: 'rose' },
+  collocation: { label: 'Colocación poco natural', isError: false, tone: 'amber' },
+  naturalness: { label: 'Opción más natural', isError: false, tone: 'amber' },
+  meaning: { label: 'Cambio de significado', isError: false, tone: 'blue' },
+  interpretation: { label: 'Interpretación / contexto', isError: false, tone: 'blue' },
+  scope: { label: 'Alcance / matiz', isError: false, tone: 'blue' },
+  pragmatics: { label: 'Cortesía y registro', isError: false, tone: 'purple' },
+  style: { label: 'Estilo y tono', isError: false, tone: 'purple' },
+  variation: { label: 'Variedad / registro', isError: false, tone: 'indigo' },
+  pronunciation: { label: 'Pronunciación', isError: false, tone: 'teal' },
+  cohesion: { label: 'Cohesión textual', isError: false, tone: 'indigo' },
+  writing: { label: 'Claridad al escribir', isError: false, tone: 'indigo' },
+  interaction: { label: 'Interacción oral', isError: false, tone: 'teal' },
+  listening: { label: 'Comprensión auditiva', isError: false, tone: 'teal' },
+  comprehension: { label: 'Comprensión', isError: false, tone: 'blue' },
+  mediation: { label: 'Mediación', isError: false, tone: 'purple' },
+  reference: { label: 'Referencia', isError: false, tone: 'indigo' },
+  reasoning: { label: 'Precisión lógica', isError: false, tone: 'blue' },
+  assessment: { label: 'Evaluación', isError: false, tone: 'amber' },
+  learning: { label: 'Estrategia de estudio', isError: false, tone: 'amber' },
+}
+
 export const LEVEL_METADATA = {
   all: { id: 'all', label: 'Todos los Niveles', badge: 'A1 - C2' },
   A1: { id: 'A1', label: 'A1 - Principiante', badge: 'A1', desc: 'Presentación personal y estructuras inmediatas' },
@@ -85,6 +147,30 @@ export async function getCurriculumLevels() {
 }
 
 /**
+ * Obtiene las tablas de referencia rápida (94 irregulares, 20 phrasal verbs, 18 dominios, glosario)
+ */
+export async function getReferenceData() {
+  const data = await getCurriculumData()
+  return data.reference || {}
+}
+
+/**
+ * Clasifica un verbo irregular según su patrón mnemotécnico (A-A-A, A-B-B, A-B-A, A-B-C)
+ */
+export function classifyIrregularPattern(verb) {
+  if (!verb) return 'A-B-C'
+  const norm = (s) => (s || '').split('/')[0].trim().toLowerCase()
+  const base = norm(verb.base)
+  const past = norm(verb.past)
+  const part = norm(verb.participle)
+
+  if (base === past && past === part) return 'A-A-A'
+  if (past === part) return 'A-B-B'
+  if (base === part) return 'A-B-A'
+  return 'A-B-C'
+}
+
+/**
  * Busca una ficha por su ID canónico o alias
  */
 export async function getTopicById(id) {
@@ -123,6 +209,50 @@ export async function getAdjacentTopics(topicId) {
   return {
     prevTopic: index > 0 ? data.topics[index - 1] : null,
     nextTopic: index < data.topics.length - 1 ? data.topics[index + 1] : null,
+  }
+}
+
+/**
+ * Resuelve metadatos ligeros de una lista de IDs de tópicos (útil para prerrequisitos)
+ */
+export async function getTopicsByIds(ids = []) {
+  if (!ids || ids.length === 0) return []
+  const data = await getCurriculumData()
+  const topics = data.topics || []
+  return ids
+    .map((id) => {
+      const canonicalId = TOPIC_ALIASES[id] || id
+      return topics.find((t) => t.id === canonicalId)
+    })
+    .filter(Boolean)
+    .map((t) => ({
+      id: t.id,
+      title_en: t.title_en,
+      title_es: t.title_es,
+      level: t.level,
+      sequence: t.sequence,
+    }))
+}
+
+/**
+ * Obtiene la posición de una ficha dentro de su nivel MCER
+ */
+export async function getTopicLevelPosition(topicId) {
+  if (!topicId) return null
+  const data = await getCurriculumData()
+  const canonicalId = TOPIC_ALIASES[topicId] || topicId
+  const topics = data.topics || []
+  const target = topics.find((t) => t.id === canonicalId)
+  if (!target) return null
+
+  const sameLevel = topics.filter((t) => t.level === target.level)
+  const indexInLevel = sameLevel.findIndex((t) => t.id === target.id)
+  return {
+    level: target.level,
+    position: indexInLevel + 1,
+    totalInLevel: sameLevel.length,
+    globalSequence: target.sequence || topics.indexOf(target) + 1,
+    totalTopics: topics.length,
   }
 }
 
