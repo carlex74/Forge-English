@@ -90,6 +90,91 @@ export const PITFALL_KIND_METADATA = {
   learning: { label: 'Estrategia de estudio', isError: false, tone: 'amber' },
 }
 
+export const STUDY_TRACKS = [
+  {
+    id: 'survival-a1',
+    title: 'Supervivencia en 7 temas',
+    subtitle: 'Las bases mínimas para construir oraciones, preguntar y comunicarte desde cero.',
+    levelRange: 'A1',
+    accent: 'emerald',
+    topicIds: [
+      'sentence-order-svo',
+      'be-present',
+      'pronouns-matrix',
+      'present-simple',
+      'question-formation-qasv',
+      'prepositions-pyramid-in-on-at',
+      'everyday-interaction',
+    ],
+  },
+  {
+    id: 'tenses-core',
+    title: 'Domina los tiempos verbales',
+    subtitle: 'Recorrido progresivo por presente, pasado, futuro y perfectos clave.',
+    levelRange: 'A1–B1',
+    accent: 'blue',
+    topicIds: [
+      'present-simple',
+      'present-continuous',
+      'past-simple',
+      'past-continuous',
+      'future-will-vs-going-to',
+      'present-perfect',
+      'perfect-vs-past',
+      'past-perfect',
+    ],
+  },
+  {
+    id: 'spanish-traps',
+    title: 'Errores típicos desde el español',
+    subtitle: 'Make vs. do, preguntas sin do/did, preposiciones fijas, used to y falsos amigos.',
+    levelRange: 'A1–B1',
+    accent: 'amber',
+    topicIds: [
+      'spelling-and-endings-s-ed-ing',
+      'make-vs-do',
+      'subject-vs-object-questions',
+      'say-tell-speak-talk',
+      'common-verb-adjective-prepositions',
+      'false-friends',
+      'used-to-be-used-to-get-used-to',
+      'confusing-verb-pairs',
+    ],
+  },
+  {
+    id: 'key-contrasts',
+    title: 'Duelos clave: ¿cuál uso?',
+    subtitle: 'Resuelve de una vez still/yet/already, -ed/-ing, for/since, on/in time y get.',
+    levelRange: 'A2–B1',
+    accent: 'indigo',
+    topicIds: [
+      'still-yet-already-just',
+      'adjectives-ed-vs-ing',
+      'gerunds-infinitives-basic',
+      'state-action-verbs',
+      'time-prepositions-duration',
+      'time-expressions-on-in-time-end',
+      'get-core-meanings',
+    ],
+  },
+  {
+    id: 'natural-b2',
+    title: 'Suena más natural en B2+',
+    subtitle: 'Lógica de phrasal verbs, habla enlazada, modales pasados y registro.',
+    levelRange: 'B2–C1',
+    accent: 'purple',
+    topicIds: [
+      'phrasal-verb-particles-logic',
+      'connected-speech',
+      'modal-perfects',
+      'mixed-conditionals-wish',
+      'causatives',
+      'hedging-stance',
+      'register-politeness',
+    ],
+  },
+]
+
 export const LEVEL_METADATA = {
   all: { id: 'all', label: 'Todos los Niveles', badge: 'A1 - C2' },
   A1: { id: 'A1', label: 'A1 - Principiante', badge: 'A1', desc: 'Presentación personal y estructuras inmediatas' },
@@ -194,6 +279,30 @@ export async function getTopicExercises(topicId) {
   const data = await getCurriculumData()
   const canonicalId = TOPIC_ALIASES[topicId] || topicId
   return (data.exercises || []).filter((ex) => ex.topic_id === canonicalId)
+}
+
+/**
+ * Obtiene una ruta guiada por ID y la navegación anterior/siguiente dentro de esa ruta
+ */
+export async function getTrackNavigation(trackId, topicId) {
+  if (!trackId) return null
+  const track = STUDY_TRACKS.find((tr) => tr.id === trackId)
+  if (!track) return null
+
+  const data = await getCurriculumData()
+  const topics = data.topics || []
+  const canonicalId = TOPIC_ALIASES[topicId] || topicId
+  const index = track.topicIds.indexOf(canonicalId)
+  if (index === -1) return null
+
+  const findTopic = (id) => (id ? topics.find((t) => t.id === id) || null : null)
+  return {
+    track,
+    step: index + 1,
+    totalSteps: track.topicIds.length,
+    prevTopic: index > 0 ? findTopic(track.topicIds[index - 1]) : null,
+    nextTopic: index < track.topicIds.length - 1 ? findTopic(track.topicIds[index + 1]) : null,
+  }
 }
 
 /**

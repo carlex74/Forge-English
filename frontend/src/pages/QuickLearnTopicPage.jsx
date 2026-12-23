@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft,
@@ -32,6 +32,7 @@ import {
   getAdjacentTopics,
   getTopicsByIds,
   getTopicLevelPosition,
+  getTrackNavigation,
   CATEGORY_METADATA,
   PITFALL_KIND_METADATA,
 } from '../core/services/curriculumService'
@@ -84,15 +85,19 @@ const PITFALL_TONES = {
 export const QuickLearnTopicPage = () => {
   const { topicId, subtopicId } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const activeId = subtopicId || topicId
+  const trackId = searchParams.get('track') || null
 
   const [topic, setTopic] = useState(null)
   const [exercises, setExercises] = useState([])
   const [adjacent, setAdjacent] = useState({ prevTopic: null, nextTopic: null })
+  const [trackNav, setTrackNav] = useState(null)
   const [prerequisites, setPrerequisites] = useState([])
   const [levelPos, setLevelPos] = useState(null)
-  const [loadedId, setLoadedId] = useState(null)
-  const loading = loadedId !== activeId
+  const [loadedKey, setLoadedKey] = useState(null)
+  const currentLoadKey = `${activeId}:${trackId || ''}`
+  const loading = loadedKey !== currentLoadKey
 
   // Controles pedagógicos interactivos
   const [activeSection, setActiveSection] = useState('teoria')
@@ -131,7 +136,8 @@ export const QuickLearnTopicPage = () => {
       getTopicExercises(activeId),
       getAdjacentTopics(activeId),
       getTopicLevelPosition(activeId),
-    ]).then(async ([topicData, exercisesData, adjacentData, posData]) => {
+      trackId ? getTrackNavigation(trackId, activeId) : Promise.resolve(null),
+    ]).then(async ([topicData, exercisesData, adjacentData, posData, trackNavData]) => {
       const prereqList = topicData?.prerequisites?.length
         ? await getTopicsByIds(topicData.prerequisites)
         : []
@@ -140,13 +146,14 @@ export const QuickLearnTopicPage = () => {
         setTopic(topicData)
         setExercises(exercisesData)
         setAdjacent(adjacentData)
+        setTrackNav(trackNavData)
         setPrerequisites(prereqList)
         setLevelPos(posData)
         setRevealedAnswers({})
         setUserAttempts({})
         setActiveRole(null)
         setActiveSection('teoria')
-        setLoadedId(activeId)
+        setLoadedKey(currentLoadKey)
       }
     })
 
@@ -157,7 +164,7 @@ export const QuickLearnTopicPage = () => {
         audioRef.current = null
       }
     }
-  }, [activeId])
+  }, [activeId, trackId, currentLoadKey])
 
   // Sincronizar velocidad si hay un audio sonando
   useEffect(() => {
@@ -343,6 +350,13 @@ export const QuickLearnTopicPage = () => {
   }
 
   const recommendedDifficulty = ['A1', 'A2'].includes(topic.level) ? 'sencilla' : 'dificil'
+  const navPrev = trackNav ? trackNav.prevTopic : adjacent.prevTopic
+  const navNext = trackNav ? trackNav.nextTopic : adjacent.nextTopic
+  const buildTopicUrl = (id) =>
+    trackNav ? `/quick-learn/${id}?track=${encodeURIComponent(trackNav.track.id)}` : `/quick-learn/${id}`
+  const trackCompletedCount = trackNav
+    ? trackNav.track.topicIds.filter((id) => isTopicCompleted(id)).length
+    : 0
 
   return (
     <div className="flex-1 w-full max-w-5xl px-4 sm:px-6 pt-2 pb-16 text-left">
@@ -360,16 +374,35 @@ export const QuickLearnTopicPage = () => {
             <ArrowLeft size={14} />
             <span>Quick Learn</span>
           </button>
-          <span className="text-slate-300 dark:text-slate-700">/</span>
-          <span>{topic.level}</span>
-          <span className="text-slate-300 dark:text-slate-700">/</span>
-          <span>{catMeta.label}</span>
-          {levelPos && (
+          {trackNav ? (
             <>
+              <span className="text-slate-300 dark:text-slate-700">/</span>
+              <button
+                type="button"
+                onClick={() => navigate(`/quick-learn?track=${encodeURIComponent(trackNav.track.id)}`)}
+                className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
+              >
+                Ruta: {trackNav.track.title}
+              </button>
               <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-400 dark:text-slate-500">
-                Tema {levelPos.position} de {levelPos.totalInLevel} en {levelPos.level}
+              <span className="text-slate-500 dark:text-slate-400 font-mono">
+                Paso {trackNav.step}/{trackNav.totalSteps}
               </span>
+            </>
+          ) : (
+            <>
+              <span className="text-slate-300 dark:text-slate-700">/</span>
+              <span>{topic.level}</span>
+              <span className="text-slate-300 dark:text-slate-700">/</span>
+              <span>{catMeta.label}</span>
+              {levelPos && (
+                <>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="text-slate-400 dark:text-slate-500">
+                    Tema {levelPos.position} de {levelPos.totalInLevel} en {levelPos.level}
+                  </span>
+                </>
+              )}
             </>
           )}
         </div>
@@ -1071,19 +1104,19 @@ export const QuickLearnTopicPage = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {adjacent.prevTopic ? (
+              {navPrev ? (
                 <button
                   type="button"
-                  onClick={() => navigate(`/quick-learn/${adjacent.prevTopic.id}`)}
+                  onClick={() => navigate(buildTopicUrl(navPrev.id))}
                   className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-amber-500/70 transition-colors cursor-pointer group text-left"
                 >
                   <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-amber-500 shrink-0 transition-transform group-hover:-translate-x-0.5" />
                   <div className="min-w-0">
                     <span className="block text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
-                      Anterior · {adjacent.prevTopic.level}
+                      {trackNav ? `Paso ${trackNav.step - 1} de la ruta` : `Anterior · ${navPrev.level}`}
                     </span>
                     <span className="block text-sm font-bold text-slate-800 dark:text-slate-200 group-hover:text-amber-500 truncate">
-                      {adjacent.prevTopic.title_en}
+                      {navPrev.title_en}
                     </span>
                   </div>
                 </button>
@@ -1091,18 +1124,18 @@ export const QuickLearnTopicPage = () => {
                 <div />
               )}
 
-              {adjacent.nextTopic ? (
+              {navNext ? (
                 <button
                   type="button"
-                  onClick={() => navigate(`/quick-learn/${adjacent.nextTopic.id}`)}
+                  onClick={() => navigate(buildTopicUrl(navNext.id))}
                   className="flex items-center justify-end gap-3 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-amber-500/70 transition-colors cursor-pointer group text-right"
                 >
                   <div className="min-w-0">
                     <span className="block text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
-                      Siguiente · {adjacent.nextTopic.level}
+                      {trackNav ? `Paso ${trackNav.step + 1} de la ruta` : `Siguiente · ${navNext.level}`}
                     </span>
                     <span className="block text-sm font-bold text-slate-800 dark:text-slate-200 group-hover:text-amber-500 truncate">
-                      {adjacent.nextTopic.title_en}
+                      {navNext.title_en}
                     </span>
                   </div>
                   <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 shrink-0 transition-transform group-hover:translate-x-0.5" />
@@ -1116,6 +1149,36 @@ export const QuickLearnTopicPage = () => {
 
         {/* ================= ÍNDICE LATERAL STICKY (SOLO ESCRITORIO) ================= */}
         <aside className="hidden lg:block w-56 shrink-0 sticky top-24 space-y-6">
+          {trackNav && (
+            <div className="pb-5 border-b border-slate-200/80 dark:border-slate-800/80 space-y-2 text-xs">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`/quick-learn?track=${encodeURIComponent(trackNav.track.id)}`)
+                }
+                className="block text-left font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                {trackNav.track.title}
+              </button>
+              <div className="flex items-center justify-between text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                <span>
+                  Paso {trackNav.step} de {trackNav.totalSteps}
+                </span>
+                <span className="font-mono">
+                  {trackCompletedCount}/{trackNav.totalSteps}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{
+                    width: `${Math.round((trackCompletedCount / trackNav.totalSteps) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           <nav aria-label="Índice de la ficha" className="space-y-2">
             <span className="block text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-2">
               En esta ficha

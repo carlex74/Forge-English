@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Sparkles,
   Search,
@@ -12,12 +12,15 @@ import {
   LayoutGrid,
   Clock,
   BookMarked,
+  Compass,
+  Play,
 } from 'lucide-react'
 import {
   getAllTopics,
   CATEGORY_METADATA,
   CATEGORY_GROUPS,
   LEVEL_METADATA,
+  STUDY_TRACKS,
 } from '../core/services/curriculumService'
 import { useQuickLearnProgress } from '../core/hooks/useQuickLearnProgress'
 
@@ -32,8 +35,16 @@ const LEVEL_BADGE_STYLES = {
 
 export const QuickLearnPage = () => {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [allTopics, setAllTopics] = useState([])
   const [loading, setLoading] = useState(true)
+
+  // Ruta guiada activa (sincronizada con ?track=)
+  const activeTrackId = searchParams.get('track') || null
+  const activeTrack = useMemo(
+    () => STUDY_TRACKS.find((tr) => tr.id === activeTrackId) || null,
+    [activeTrackId]
+  )
 
   // Filtros compactos de 2 niveles
   const [selectedLevel, setSelectedLevel] = useState('all')
@@ -108,16 +119,38 @@ export const QuickLearnPage = () => {
     setSelectedCategory('all')
   }
 
-  // Filtrado reactivo
+  const handleSelectTrack = (trackId) => {
+    if (!trackId || trackId === activeTrackId) {
+      setSearchParams({}, { replace: true })
+    } else {
+      setSearchParams({ track: trackId }, { replace: true })
+      setSelectedLevel('all')
+      setSelectedGroup('all')
+      setSelectedCategory('all')
+      setStatusFilter('all')
+      setSearchQuery('')
+    }
+  }
+
+  // Filtrado reactivo (si hay ruta guiada activa, respeta exactamente el orden curado de la ruta)
   const filteredTopics = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
-    return allTopics.filter((topic) => {
-      if (selectedLevel !== 'all' && topic.level !== selectedLevel) return false
 
-      if (selectedCategory !== 'all') {
-        if (topic.category !== selectedCategory) return false
-      } else if (selectedGroup !== 'all') {
-        if (!activeGroupObj.categories.includes(topic.category)) return false
+    const baseList = activeTrack
+      ? activeTrack.topicIds
+          .map((id) => allTopics.find((t) => t.id === id))
+          .filter(Boolean)
+      : allTopics
+
+    return baseList.filter((topic) => {
+      if (!activeTrack && selectedLevel !== 'all' && topic.level !== selectedLevel) return false
+
+      if (!activeTrack) {
+        if (selectedCategory !== 'all') {
+          if (topic.category !== selectedCategory) return false
+        } else if (selectedGroup !== 'all') {
+          if (!activeGroupObj.categories.includes(topic.category)) return false
+        }
       }
 
       if (statusFilter === 'completed' && !isTopicCompleted(topic.id)) return false
@@ -141,6 +174,7 @@ export const QuickLearnPage = () => {
     })
   }, [
     allTopics,
+    activeTrack,
     selectedLevel,
     selectedGroup,
     selectedCategory,
@@ -149,6 +183,19 @@ export const QuickLearnPage = () => {
     searchQuery,
     isTopicCompleted,
   ])
+
+  // Progreso y siguiente paso sugerido de la ruta guiada activa
+  const activeTrackStats = useMemo(() => {
+    if (!activeTrack) return null
+    const topics = activeTrack.topicIds
+      .map((id) => allTopics.find((t) => t.id === id))
+      .filter(Boolean)
+    const done = topics.filter((t) => isTopicCompleted(t.id)).length
+    const total = topics.length
+    const nextPending = topics.find((t) => !isTopicCompleted(t.id)) || topics[0] || null
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0
+    return { done, total, pct, nextPending }
+  }, [activeTrack, allTopics, isTopicCompleted])
 
   // Progreso del nivel actual o global
   const progressStats = useMemo(() => {
@@ -163,6 +210,7 @@ export const QuickLearnPage = () => {
   }, [allTopics, selectedLevel, isTopicCompleted])
 
   const hasActiveFilters =
+    Boolean(activeTrack) ||
     selectedLevel !== 'all' ||
     selectedGroup !== 'all' ||
     selectedCategory !== 'all' ||
@@ -170,11 +218,20 @@ export const QuickLearnPage = () => {
     searchQuery.trim() !== ''
 
   const resetFilters = () => {
+    if (activeTrack) setSearchParams({}, { replace: true })
     setSelectedLevel('all')
     setSelectedGroup('all')
     setSelectedCategory('all')
     setStatusFilter('all')
     setSearchQuery('')
+  }
+
+  const openTopic = (topicId) => {
+    navigate(
+      activeTrack
+        ? `/quick-learn/${topicId}?track=${encodeURIComponent(activeTrack.id)}`
+        : `/quick-learn/${topicId}`
+    )
   }
 
   return (
@@ -246,6 +303,102 @@ export const QuickLearnPage = () => {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* ================= FRANJA DE RUTAS GUIADAS (MINI-TRACKS) ================= */}
+      <div className="space-y-3 pb-5 mb-5 border-b border-slate-200/70 dark:border-slate-800/70">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="inline-flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
+            <Compass size={14} className="text-emerald-500" />
+            <span>Rutas guiadas</span>
+            <span className="font-normal text-slate-400 dark:text-slate-500">
+              · recorridos cortos por objetivo
+            </span>
+          </div>
+          {activeTrack && (
+            <button
+              type="button"
+              onClick={() => handleSelectTrack(null)}
+              className="text-amber-600 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
+            >
+              Ver catálogo completo ({allTopics.length})
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {STUDY_TRACKS.map((track) => {
+            const isActive = activeTrack?.id === track.id
+            const doneCount = track.topicIds.filter((id) => isTopicCompleted(id)).length
+            const totalCount = track.topicIds.length
+            const allDone = doneCount === totalCount
+
+            return (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => handleSelectTrack(track.id)}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
+                    : 'bg-white dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
+                }`}
+              >
+                <span>{track.title}</span>
+                <span
+                  className={`font-mono text-[0.6875rem] ${
+                    isActive
+                      ? 'text-slate-300 dark:text-slate-600'
+                      : allDone
+                        ? 'text-emerald-500 font-bold'
+                        : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {doneCount}/{totalCount}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Banner editorial de la ruta activa */}
+        {activeTrack && activeTrackStats && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pl-4 pr-4 py-3.5 rounded-r-xl bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08] border-l-3 border-emerald-500">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[0.6875rem] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  Ruta · {activeTrack.levelRange}
+                </span>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {activeTrack.title}
+                </h2>
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {activeTrackStats.done}/{activeTrackStats.total} ({activeTrackStats.pct}%)
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 text-pretty">
+                {activeTrack.subtitle}
+              </p>
+            </div>
+
+            {activeTrackStats.nextPending && (
+              <button
+                type="button"
+                onClick={() => openTopic(activeTrackStats.nextPending.id)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+              >
+                <Play size={13} />
+                <span>
+                  {activeTrackStats.done === activeTrackStats.total
+                    ? 'Repasar desde el paso 1'
+                    : activeTrackStats.done === 0
+                      ? 'Empezar ruta'
+                      : `Continuar: ${activeTrackStats.nextPending.title_en}`}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ================= BARRA DE BÚSQUEDA Y FILTROS COMPACTA ================= */}
@@ -332,8 +485,9 @@ export const QuickLearnPage = () => {
           </div>
         </div>
 
-        {/* Fila 2: Niveles MCER y Macro-grupos con wrap limpio (sin scrollbars horizontales) */}
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
+        {/* Fila 2: Niveles MCER y Macro-grupos con wrap limpio (ocultos cuando hay ruta guiada activa) */}
+        {!activeTrack && (
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
           {/* Niveles MCER */}
           <div className="flex flex-wrap items-center gap-1.5">
             {Object.keys(LEVEL_METADATA).map((lvlKey) => {
@@ -398,9 +552,10 @@ export const QuickLearnPage = () => {
             })}
           </div>
         </div>
+        )}
 
         {/* Fila 3 (solo bajo demanda): Subcategorías del macro-grupo elegido */}
-        {subCategories.length > 0 && (
+        {!activeTrack && subCategories.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/70">
             <button
               type="button"
@@ -486,14 +641,15 @@ export const QuickLearnPage = () => {
       ) : viewMode === 'path' ? (
         /* ---------- VISTA RUTA DE ESTUDIO (EDITORIAL, SIN CARDS) ---------- */
         <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 border-t border-slate-200/80 dark:border-slate-800/80">
-          {filteredTopics.map((topic) => {
+          {filteredTopics.map((topic, idx) => {
             const catMeta = CATEGORY_METADATA[topic.category] || { label: topic.category }
             const done = isTopicCompleted(topic.id)
+            const displayNumber = activeTrack ? idx + 1 : topic.sequence
 
             return (
               <div
                 key={topic.id}
-                onClick={() => navigate(`/quick-learn/${topic.id}`)}
+                onClick={() => openTopic(topic.id)}
                 className="group flex items-start sm:items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-xl hover:bg-slate-100/80 dark:hover:bg-slate-900/70 transition-colors cursor-pointer"
               >
                 {/* Check rápido de completado */}
@@ -514,9 +670,9 @@ export const QuickLearnPage = () => {
                   {done ? <CheckCircle2 size={18} /> : <Circle size={18} />}
                 </button>
 
-                {/* Número de secuencia */}
+                {/* Número de secuencia o paso dentro de la ruta */}
                 <span className="hidden sm:inline-block w-7 shrink-0 font-mono text-xs text-slate-400 dark:text-slate-500 text-right">
-                  {String(topic.sequence || '').padStart(2, '0')}
+                  {String(displayNumber || '').padStart(2, '0')}
                 </span>
 
                 {/* Nivel */}
@@ -577,7 +733,7 @@ export const QuickLearnPage = () => {
             return (
               <div
                 key={topic.id}
-                onClick={() => navigate(`/quick-learn/${topic.id}`)}
+                onClick={() => openTopic(topic.id)}
                 className="flex flex-col p-4 rounded-2xl bg-white dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 hover:border-amber-500/70 transition-colors cursor-pointer group text-left"
               >
                 <div className="flex items-center justify-between gap-2 mb-2.5">
