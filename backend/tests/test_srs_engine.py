@@ -61,10 +61,11 @@ class TestSM2Algorithm(unittest.TestCase):
         now = datetime(2026, 12, 23, 12, 0, 0)
         res = calculate_sm2(repetitions=5, interval_days=30.0, ease_factor=1.35, quality=0, lapses=2, now=now)
         self.assertEqual(res.repetitions, 0)
-        self.assertEqual(res.interval_days, 1.0)
+        self.assertEqual(res.interval_days, 0.0)
         self.assertEqual(res.lapses, 3)
         self.assertEqual(res.status, "learning")
         self.assertGreaterEqual(res.ease_factor, 1.3)
+        self.assertEqual(res.next_review_at, now + timedelta(minutes=10))
 
 
 class TestSRSService(unittest.TestCase):

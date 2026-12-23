@@ -587,9 +587,11 @@ export const ExerciseSentence = ({
               <span>
                 SRS · Próximo repaso en{' '}
                 <strong className="text-slate-900 dark:text-white">
-                  {srsFeedback.interval_days <= 1
-                    ? '1 día'
-                    : `${Math.round(srsFeedback.interval_days)} días`}
+                  {srsFeedback.interval_days <= 0
+                    ? '10 min'
+                    : srsFeedback.interval_days <= 1
+                      ? '1 día'
+                      : `${Math.round(srsFeedback.interval_days)} días`}
                 </strong>
               </span>
               <span className="opacity-40">•</span>

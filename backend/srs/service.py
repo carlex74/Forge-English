@@ -141,6 +141,8 @@ class SRSService:
                 quality=quality,
                 lapses=progress.lapses,
                 now=ts,
+                last_reviewed_at=progress.last_reviewed_at,
+                existing_next_review_at=progress.next_review_at,
             )
             progress.repetitions = sm2.repetitions
             progress.interval_days = sm2.interval_days

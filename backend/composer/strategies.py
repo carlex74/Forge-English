@@ -144,7 +144,19 @@ class TargetWordMaskingStrategy(MaskingStrategy):
             if token.text.lower() == self.target_word:
                 return token
 
-        # 2. Coincidencia por lema (ej. target 'walk' encuentra 'walked' o 'walking')
+        # 2. Coincidencia por contracción/palabra expandida (ej. "do" + "n't" -> "don't")
+        for token in valid_tokens:
+            start_token = token
+            while start_token.i > 0 and doc[start_token.i - 1].whitespace_ == "" and not doc[start_token.i - 1].is_punct:
+                start_token = doc[start_token.i - 1]
+            end_token = token
+            while end_token.whitespace_ == "" and end_token.i < len(doc) - 1 and not doc[end_token.i + 1].is_punct:
+                end_token = doc[end_token.i + 1]
+            expanded = doc.text[start_token.idx : end_token.idx + len(end_token)].rstrip(".,!?;:").lower()
+            if expanded == self.target_word:
+                return token
+
+        # 3. Coincidencia por lema (ej. target 'walk' encuentra 'walked' o 'walking')
         for token in valid_tokens:
             if token.lemma_ and token.lemma_.lower() == self.target_word:
                 return token

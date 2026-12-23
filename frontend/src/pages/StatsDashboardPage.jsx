@@ -54,7 +54,7 @@ const STATUS_BADGE = {
 }
 
 const formatInterval = (days) => {
-  if (!days || days <= 0) return 'Hoy'
+  if (!days || days <= 0) return '10 min'
   if (days < 1) return '< 1 día'
   const rounded = Math.round(days)
   return rounded === 1 ? '1 día' : `${rounded} días`
