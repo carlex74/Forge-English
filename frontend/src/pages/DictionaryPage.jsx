@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, 
@@ -23,14 +24,18 @@ import { getTagInfo } from '../core/utils/tagStyles';
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 export const DictionaryPage = () => {
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') || '';
+  const initialLevel = searchParams.get('level') || '';
+
   const [words, setWords] = useState([]);
   const [tags, setTags] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
   // Estados de Búsqueda y Filtros
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch.trim());
   const [searchMode, setSearchMode] = useState('starts'); // 'starts', 'contains', 'exact'
   const [selectedLevel, setSelectedLevel] = useState('');
   const [selectedGrammar, setSelectedGrammar] = useState('');
@@ -61,12 +66,22 @@ export const DictionaryPage = () => {
       try {
         const t = await getTags();
         setTags(t);
+        if (initialLevel) {
+          const match = t.find(
+            (tag) =>
+              tag.type === 'LEVEL' &&
+              String(tag.description || '').toUpperCase() === initialLevel.toUpperCase()
+          );
+          if (match) {
+            setSelectedLevel(String(match.id));
+          }
+        }
       } catch (e) {
         console.error("Error fetching tags", e);
       }
     };
     fetchTags();
-  }, []);
+  }, [initialLevel]);
 
   // Agrupar tags por tipo para los selectores
   const { grammarTags, levelTags, frequencyTags, topicTags, usageTags } = useMemo(() => {

@@ -15,6 +15,7 @@ import {
   Shuffle,
   BookA,
   BookMarked,
+  ArrowUpRight,
 } from 'lucide-react'
 import {
   getReferenceData,
@@ -420,7 +421,20 @@ export const QuickLearnReferencePage = () => {
                           className="hover:bg-slate-100/70 dark:hover:bg-slate-900/60 transition-colors"
                         >
                           <td className="py-2.5 pr-4 font-mono font-bold text-slate-900 dark:text-white">
-                            {verb.base}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/dictionary?search=${encodeURIComponent(verb.base)}`)
+                              }
+                              title={`Ver "${verb.base}" en Word Explorer`}
+                              className="inline-flex items-center gap-1 hover:text-amber-500 transition-colors cursor-pointer group"
+                            >
+                              <span>{verb.base}</span>
+                              <ArrowUpRight
+                                size={12}
+                                className="opacity-0 group-hover:opacity-70 transition-opacity"
+                              />
+                            </button>
                           </td>
                           <td className="py-2.5 px-3 font-mono">
                             {pastRevealed ? (
@@ -694,9 +708,16 @@ export const QuickLearnReferencePage = () => {
                             className="flex items-center justify-between gap-2 py-2 border-b border-slate-200/60 dark:border-slate-800/60 text-sm"
                           >
                             <div className="min-w-0 flex items-baseline gap-2">
-                              <span className="font-semibold text-slate-900 dark:text-white">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/dictionary?search=${encodeURIComponent(item.en)}`)
+                                }
+                                title={`Buscar "${item.en}" en Word Explorer`}
+                                className="font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer text-left"
+                              >
                                 {item.en}
-                              </span>
+                              </button>
                               {showEs ? (
                                 <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
                                   {item.es}

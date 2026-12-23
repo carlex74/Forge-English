@@ -21,6 +21,10 @@ import {
   XCircle,
   Info,
   BookMarked,
+  Headphones,
+  PenTool,
+  CheckSquare,
+  Search,
 } from 'lucide-react'
 import {
   getTopicById,
@@ -32,6 +36,7 @@ import {
   PITFALL_KIND_METADATA,
 } from '../core/services/curriculumService'
 import { SentenceColorBreakdown } from '../components/quick-learn/SentenceColorBreakdown'
+import { GlossaryDrawer } from '../components/quick-learn/GlossaryDrawer'
 import {
   ROLE_COLOR_STYLES,
   ROLE_LABELS,
@@ -103,6 +108,9 @@ export const QuickLearnTopicPage = () => {
   // Audio Piper TTS
   const [playingAudioText, setPlayingAudioText] = useState(null)
   const audioRef = useRef(null)
+
+  // Glosario contextual inline sin salir de la ficha
+  const [glossaryOpen, setGlossaryOpen] = useState(false)
 
   // Progreso ligero local
   const {
@@ -322,6 +330,20 @@ export const QuickLearnTopicPage = () => {
     topic.signals.length > 0 &&
     !(topic.signals.length === 1 && topic.signals[0].toLowerCase().includes('no depende'))
 
+  // Extrae un término inglés limpio de una señal para enlazar al Word Explorer
+  const extractDictionaryTerm = (signal) => {
+    if (!signal) return null
+    const cleaned = signal
+      .replace(/\(.*?\)/g, '')
+      .replace(/\/.*?\//g, '')
+      .split(/[·+/,?]/)[0]
+      .trim()
+    if (!cleaned || cleaned.length < 2 || !/^[a-zA-Z\s'-]+$/.test(cleaned)) return null
+    return cleaned.split(/\s+/)[0].toLowerCase()
+  }
+
+  const recommendedDifficulty = ['A1', 'A2'].includes(topic.level) ? 'sencilla' : 'dificil'
+
   return (
     <div className="flex-1 w-full max-w-5xl px-4 sm:px-6 pt-2 pb-16 text-left">
       {/* ================= BARRA SUPERIOR COMPACTA ================= */}
@@ -352,18 +374,29 @@ export const QuickLearnTopicPage = () => {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => toggleTopicCompleted(topic.id)}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            completed
-              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-              : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400'
-          }`}
-        >
-          {completed ? <CheckCircle2 size={14} /> : <Circle size={14} />}
-          <span>{completed ? 'Estudiado' : 'Marcar como estudiado'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setGlossaryOpen(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+          >
+            <BookMarked size={14} />
+            <span>Glosario</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleTopicCompleted(topic.id)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              completed
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400'
+            }`}
+          >
+            {completed ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+            <span>{completed ? 'Estudiado' : 'Marcar como estudiado'}</span>
+          </button>
+        </div>
       </nav>
 
       {/* ================= LAYOUT EDITORIAL DE 2 COLUMNAS ================= */}
@@ -551,14 +584,31 @@ export const QuickLearnTopicPage = () => {
                   <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
                     Señales frecuentes:
                   </span>
-                  {topic.signals.map((signal, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 font-mono text-xs font-medium"
-                    >
-                      {signal}
-                    </span>
-                  ))}
+                  {topic.signals.map((signal, idx) => {
+                    const dictWord = extractDictionaryTerm(signal)
+                    return dictWord ? (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => navigate(`/dictionary?search=${encodeURIComponent(dictWord)}`)}
+                        title={`Buscar "${dictWord}" en Word Explorer`}
+                        className="group inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:bg-amber-500/12 hover:text-amber-700 dark:hover:text-amber-300 font-mono text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        <span>{signal}</span>
+                        <Search
+                          size={11}
+                          className="opacity-40 group-hover:opacity-100 transition-opacity"
+                        />
+                      </button>
+                    ) : (
+                      <span
+                        key={idx}
+                        className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 font-mono text-xs font-medium"
+                      >
+                        {signal}
+                      </span>
+                    )
+                  })}
                 </div>
               )}
             </section>
@@ -953,7 +1003,7 @@ export const QuickLearnTopicPage = () => {
             </section>
           )}
 
-          {/* ---------- CIERRE: COMPLETAR TEMA Y NAVEGACIÓN SECUENCIAL ---------- */}
+          {/* ---------- CIERRE: COMPLETAR TEMA, PUENTE A PRÁCTICA Y NAVEGACIÓN ---------- */}
           <footer className="pt-8 border-t border-slate-200/80 dark:border-slate-800/80 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/70">
               <div>
@@ -961,7 +1011,7 @@ export const QuickLearnTopicPage = () => {
                   {completed ? '¡Ficha marcada como estudiada!' : '¿Terminaste de repasar este tema?'}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Guarda tu progreso en el catálogo de Quick Learn para seguir tu ruta {topic.level}.
+                  Guarda tu progreso en Quick Learn o pasa directamente a entrenar con ejercicios reales.
                 </p>
               </div>
               <button
@@ -976,6 +1026,48 @@ export const QuickLearnTopicPage = () => {
                 <CheckCircle2 size={15} />
                 <span>{completed ? 'Estudiado' : 'Marcar como estudiado'}</span>
               </button>
+            </div>
+
+            {/* Puente directo a práctica activa y Word Explorer */}
+            <div className="space-y-2.5">
+              <span className="block text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Pasa a la práctica · Dificultad sugerida para {topic.level}:{' '}
+                {recommendedDifficulty === 'sencilla' ? 'Sencilla' : 'Difícil'}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/exercise/${recommendedDifficulty}/fill`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-amber-500/70 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                >
+                  <PenTool size={13} />
+                  <span>Practicar escritura</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/exercise/${recommendedDifficulty}/listen`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-500/70 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                >
+                  <Headphones size={13} />
+                  <span>Entrenar Listening</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/exercise/${recommendedDifficulty}/choice`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/70 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                >
+                  <CheckSquare size={13} />
+                  <span>Múltiple opción</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/dictionary?level=${topic.level}`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-blue-500/70 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                >
+                  <BookOpen size={13} />
+                  <span>Vocabulario {topic.level} en Word Explorer</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1104,10 +1196,16 @@ export const QuickLearnTopicPage = () => {
               <BookMarked size={12} />
               <span>Referencia rápida</span>
             </span>
+            <button
+              type="button"
+              onClick={() => setGlossaryOpen(true)}
+              className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-amber-600 dark:hover:text-amber-400 font-medium transition-colors cursor-pointer"
+            >
+              Glosario inline (sin salir)
+            </button>
             {[
               { tab: 'tenses', label: 'Mapa de 12 Tiempos' },
               { tab: 'irregulars', label: '94 Verbos Irregulares' },
-              { tab: 'glossary', label: 'Glosario Gramatical' },
             ].map((item) => (
               <button
                 key={item.tab}
@@ -1121,6 +1219,9 @@ export const QuickLearnTopicPage = () => {
           </div>
         </aside>
       </div>
+
+      {/* Glosario gramatical deslizable inline */}
+      <GlossaryDrawer isOpen={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
     </div>
   )
 }

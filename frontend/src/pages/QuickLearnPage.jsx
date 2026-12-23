@@ -463,7 +463,7 @@ export const QuickLearnPage = () => {
         <div className="w-full text-center py-20">
           <Sparkles className="w-8 h-8 text-amber-500 animate-spin mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">
-            Cargando base curricular de 100 tópicos...
+            Cargando base curricular...
           </p>
         </div>
       ) : filteredTopics.length === 0 ? (
