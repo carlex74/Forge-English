@@ -7,7 +7,11 @@ export const getAudioTtsUrl = (text) => {
 export const fetchExercise = async ({ queryKey }) => {
   // eslint-disable-next-line no-unused-vars
   const [_key, difficulty, mode, exerciseCount] = queryKey
-  const res = await fetch(`${API_URL}/exercise/random?difficulty=${difficulty}&mode=${mode}&t=${Date.now()}`)
+  const endpoint =
+    difficulty === 'srs'
+      ? `${API_URL}/srs/next?mode=${mode}&t=${Date.now()}`
+      : `${API_URL}/exercise/random?difficulty=${difficulty}&mode=${mode}&t=${Date.now()}`
+  const res = await fetch(endpoint)
   if (!res.ok) throw new Error('Network error')
   return res.json()
 }

@@ -31,7 +31,9 @@ export const ExerciseSentence = ({
   inputRef,
   handleExplain,
   explanation,
-  isExplaining
+  isExplaining,
+  onHintUsed,
+  srsFeedback
 }) => {
   const [showSyntax, setShowSyntax] = useState(false)
   const [wordDef, setWordDef] = useState(null)
@@ -125,6 +127,7 @@ export const ExerciseSentence = ({
   const handleHint = () => {
     if (!exercise?.hints) return
     if (exercise.hints.length > 0) {
+      onHintUsed?.()
       toast('Pista: ' + exercise.hints.join(', '), { icon: '💡', style: { background: '#3b82f6', color: '#fff' } })
     }
   }
@@ -577,6 +580,30 @@ export const ExerciseSentence = ({
               <span>Pronunciar "{getTargetWord()}"</span>
             </button>
           </div>
+
+          {srsFeedback && (
+            <div className="flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <Sparkles size={13} className="text-violet-500 shrink-0" />
+              <span>
+                SRS · Próximo repaso en{' '}
+                <strong className="text-slate-900 dark:text-white">
+                  {srsFeedback.interval_days <= 1
+                    ? '1 día'
+                    : `${Math.round(srsFeedback.interval_days)} días`}
+                </strong>
+              </span>
+              <span className="opacity-40">•</span>
+              <span>Facilidad {Number(srsFeedback.ease_factor).toFixed(2)}</span>
+              <span className="opacity-40">•</span>
+              <span className="capitalize">
+                {srsFeedback.status === 'mastered'
+                  ? 'Dominada'
+                  : srsFeedback.status === 'review'
+                    ? 'En repaso'
+                    : 'Aprendiendo'}
+              </span>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-3 justify-center">
             <button

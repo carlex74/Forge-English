@@ -121,3 +121,44 @@ class TopicMaskingStrategy(MaskingStrategy):
             raise NoValidWordsError(f"Solo se encontraron {len(valid_sim_tokens)} palabras válidas que superen la similitud {self.threshold}.")
             
         return valid_sim_tokens[:num_targets]
+
+
+class TargetWordMaskingStrategy(MaskingStrategy):
+    """
+    Estrategia dirigida para Repetición Espaciada (SRS) o práctica focalizada:
+    oculta el token que coincida con una palabra objetivo (por texto exacto o por lema).
+    Se mantiene 100% pura y desacoplada de la base de datos.
+    """
+    def __init__(self, target_word: str):
+        cleaned = (target_word or "").strip().lower()
+        if not cleaned:
+            raise ValueError("Se requiere 'target_word' no vacío para TargetWordMaskingStrategy.")
+        self.target_word = cleaned
+
+    def select_target(self, doc: spacy.tokens.Doc, valid_tokens: list[spacy.tokens.Token]) -> spacy.tokens.Token:
+        if not valid_tokens:
+            raise NoValidWordsError("No se encontraron tokens válidos para seleccionar.")
+
+        # 1. Coincidencia exacta por texto en minúsculas
+        for token in valid_tokens:
+            if token.text.lower() == self.target_word:
+                return token
+
+        # 2. Coincidencia por lema (ej. target 'walk' encuentra 'walked' o 'walking')
+        for token in valid_tokens:
+            if token.lemma_ and token.lemma_.lower() == self.target_word:
+                return token
+
+        raise NoValidWordsError(
+            f"La palabra objetivo '{self.target_word}' no se encontró entre los tokens válidos de la oración."
+        )
+
+    def select_multiple_targets(self, doc: spacy.tokens.Doc, valid_tokens: list[spacy.tokens.Token], num_targets: int) -> list[spacy.tokens.Token]:
+        primary = self.select_target(doc, valid_tokens)
+        remaining = [t for t in valid_tokens if t.i != primary.i]
+        if len(remaining) < num_targets - 1:
+            raise NoValidWordsError(
+                f"No hay suficientes palabras válidas adicionales. Solicitados: {num_targets}, Disponibles: {len(valid_tokens)}"
+            )
+        extras = random.sample(remaining, num_targets - 1) if num_targets > 1 else []
+        return [primary] + extras

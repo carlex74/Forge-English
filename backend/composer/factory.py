@@ -4,13 +4,15 @@ from composer.strategies import (
     MaskingStrategy,
     RandomMaskingStrategy,
     RarestWordMaskingStrategy,
-    TopicMaskingStrategy
+    TopicMaskingStrategy,
+    TargetWordMaskingStrategy,
 )
 
 class CriteriaType(Enum):
     RANDOM_WORD = "RANDOM_WORD"
     RAREST_WORD = "RAREST_WORD"
     TOPIC_WORD = "TOPIC_WORD"
+    TARGET_WORD = "TARGET_WORD"
 
 class StrategyContext:
     """
@@ -41,5 +43,11 @@ class StrategyFactory:
                 raise ValueError("Se requiere el argumento 'topic' en el StrategyContext para instanciar TOPIC_WORD.")
                 
             return TopicMaskingStrategy(topic=topic, threshold=threshold)
+
+        elif context.criteria_type == CriteriaType.TARGET_WORD:
+            target_word = context.kwargs.get("target_word")
+            if not target_word:
+                raise ValueError("Se requiere el argumento 'target_word' en el StrategyContext para instanciar TARGET_WORD.")
+            return TargetWordMaskingStrategy(target_word=target_word)
             
         raise ValueError(f"Criterio no soportado: {context.criteria_type}")

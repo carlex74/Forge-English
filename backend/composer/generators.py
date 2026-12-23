@@ -25,6 +25,7 @@ class MaskedGenerator(TypeGenerator):
             "type": ExerciseType.COMPLETE_SENTENCE.value,
             "masked_sentence": masked_sentence,
             "target_word": target_word,
+            "lemma": lemma,
             "start_char": start_char,
             "end_char": end_char,
             "hints": HintEngine.generate_hints(target_word, pos_tag)
@@ -67,6 +68,7 @@ class MultipleChoiceGenerator(TypeGenerator):
             "type": ExerciseType.MULTIPLE_CHOICE.value,
             "masked_sentence": masked_sentence,
             "target_word": target_word,
+            "lemma": lemma,
             "start_char": start_char,
             "end_char": end_char,
             "options": options,
@@ -84,6 +86,7 @@ class ConjugationGenerator(TypeGenerator):
             "type": ExerciseType.CONJUGATION.value,
             "masked_sentence": masked_sentence,
             "target_word": target_word,
+            "lemma": lemma,
             "start_char": start_char,
             "end_char": end_char,
             "hints": HintEngine.generate_hints(target_word, pos_tag)
@@ -119,6 +122,7 @@ class AudioCompletionGenerator(TypeGenerator):
             "masked_sentence": masked_sentence,
             "original_sentence": original_sentence,
             "target_word": target_word,
+            "lemma": lemma,
             "start_char": start_char,
             "end_char": end_char,
             "hints": HintEngine.generate_hints(target_word, pos_tag)

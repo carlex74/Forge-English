@@ -9,6 +9,7 @@ import { DictionaryPage } from './pages/DictionaryPage'
 import { QuickLearnPage } from './pages/QuickLearnPage'
 import { QuickLearnTopicPage } from './pages/QuickLearnTopicPage'
 import { QuickLearnReferencePage } from './pages/QuickLearnReferencePage'
+import { StatsDashboardPage } from './pages/StatsDashboardPage'
 
 function App() {
   const { theme, toggleTheme } = useTheme()
@@ -30,6 +31,7 @@ function App() {
               <Route path="/quick-learn/reference" element={<QuickLearnReferencePage />} />
               <Route path="/quick-learn/:topicId" element={<QuickLearnTopicPage />} />
               <Route path="/quick-learn/:topicId/:subtopicId" element={<QuickLearnTopicPage />} />
+              <Route path="/stats" element={<StatsDashboardPage />} />
             </Routes>
           </AnimatePresence>
         </main>

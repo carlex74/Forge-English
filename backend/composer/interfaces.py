@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Optional
 
 class IDataProvider(ABC):
     @abstractmethod
@@ -8,9 +9,21 @@ class IDataProvider(ABC):
         {
             "id_sentence": int,
             "original_sentence": str,
-            "id_traduction": int,
             "traduced_sentence": str
         }
+        """
+        pass
+
+    @abstractmethod
+    def get_sentence_by_word(
+        self,
+        word: str,
+        exclude_sentence_ids: Optional[list[int]] = None,
+    ) -> Optional[dict]:
+        """
+        Busca una oración que contenga la palabra objetivo (para SRS o práctica dirigida).
+        Puede excluir IDs de oraciones vistas recientemente.
+        Retorna el diccionario estándar de oración o None si no hay coincidencia.
         """
         pass
 

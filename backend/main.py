@@ -14,8 +14,11 @@ from database import get_db
 from models import Word, Tag, Explanation
 from explainer.core import GrammaticalExplainer
 from audio.service import PiperAudioService
+from srs.service import SRSService
+from srs.router import create_srs_router
 
 app = FastAPI(title="Forge English API")
+srs_service = SRSService()
 
 # Configuración CORS
 app.add_middleware(
@@ -56,6 +59,22 @@ except Exception as e:
 class EvaluateRequest(BaseModel):
     user_answer: str
     target_word: str
+    lemma: Optional[str] = None
+    sentence_id: Optional[int] = None
+    exercise_mode: str = "fill"
+    difficulty: str = "sencilla"
+    hints_used: int = 0
+    response_time_ms: Optional[int] = None
+
+
+# Registrar router SRS (Fase 5)
+app.include_router(
+    create_srs_router(
+        get_data_provider=lambda: data_provider,
+        get_spacy_model=lambda: spacy_model,
+        srs_service=srs_service,
+    )
+)
 
 @app.get("/exercise/random")
 def get_random_exercise(difficulty: str = "sencilla", mode: str = "fill"):
@@ -116,11 +135,11 @@ def text_to_speech(text: str = Query(..., min_length=1, max_length=500)):
         raise HTTPException(status_code=500, detail=f"Error al generar audio: {e}")
 
 @app.post("/exercise/evaluate")
-def evaluate_exercise(request: EvaluateRequest):
+def evaluate_exercise(request: EvaluateRequest, db: Session = Depends(get_db)):
     """
-    Evalúa si la respuesta del usuario es correcta para la palabra objetivo.
+    Evalúa si la respuesta del usuario es correcta para la palabra objetivo
+    y registra automáticamente el evento y progreso SRS (SM-2).
     """
-    # Usamos cualquier contexto ya que el evaluador no depende de la estrategia
     context = StrategyContext(CriteriaType.RANDOM_WORD)
     composer = Composer(spacy_model, context)
     
@@ -128,8 +147,21 @@ def evaluate_exercise(request: EvaluateRequest):
         user_answer=request.user_answer,
         target_word=request.target_word
     )
+
+    srs_summary = srs_service.record_attempt(
+        db=db,
+        target_word=request.target_word,
+        lemma=request.lemma,
+        user_answer=request.user_answer,
+        is_correct=is_correct,
+        sentence_id=request.sentence_id,
+        exercise_mode=request.exercise_mode,
+        difficulty=request.difficulty,
+        hints_used=request.hints_used,
+        response_time_ms=request.response_time_ms,
+    )
     
-    return {"is_correct": is_correct}
+    return {"is_correct": is_correct, "srs": srs_summary}
 
 class ExplainRequest(BaseModel):
     sentence: str
