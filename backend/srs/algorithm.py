@@ -12,7 +12,8 @@ Mejoras sobre SM-2 ingenuo:
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import math
 import re
 from typing import Optional
 
@@ -96,6 +97,25 @@ def _derive_status(repetitions: int, interval_days: float) -> str:
     return "learning"
 
 
+def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Convierte cualquier datetime (aware o naive) a UTC naive para comparaciones seguras."""
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _sanitize_finite(value: Optional[float], default: float) -> float:
+    if value is None:
+        return default
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return default
+    return numeric if math.isfinite(numeric) else default
+
+
 def calculate_sm2(
     repetitions: int,
     interval_days: float,
@@ -110,11 +130,17 @@ def calculate_sm2(
     Aplica SuperMemo SM-2 mejorado con paso de reaprendizaje, control anti-inflado
     para repasos prematuros y bonus acotado para repasos tardíos.
     """
+    now_utc = _to_naive_utc(now)
+    last_rev_utc = _to_naive_utc(last_reviewed_at)
+    existing_due_utc = _to_naive_utc(existing_next_review_at)
+
     q = max(0, min(5, int(quality)))
-    ef = float(ease_factor) if ease_factor else DEFAULT_EASE_FACTOR
+    ef = _sanitize_finite(ease_factor, DEFAULT_EASE_FACTOR)
     ef = max(MIN_EASE_FACTOR, min(MAX_EASE_FACTOR, ef))
     reps = max(0, int(repetitions))
-    current_interval = max(0.0, float(interval_days))
+    safe_lapses = max(0, int(lapses))
+    current_interval = _sanitize_finite(interval_days, 0.0)
+    current_interval = max(0.0, min(MAX_INTERVAL_DAYS, current_interval))
 
     # --- 1. FALLO (q < 3): Siempre reinicia a reaprendizaje corto ---
     if q < 3:
@@ -129,27 +155,27 @@ def calculate_sm2(
             repetitions=0,
             interval_days=0.0,
             ease_factor=new_ef,
-            lapses=int(lapses) + 1,
+            lapses=safe_lapses + 1,
             status="learning",
-            next_review_at=now + timedelta(minutes=RELEARNING_MINUTES),
+            next_review_at=now_utc + timedelta(minutes=RELEARNING_MINUTES),
         )
 
     # --- 2. ACIERTO (q >= 3): Verificar si el repaso fue prematuro ---
     elapsed_days: Optional[float] = None
-    if last_reviewed_at is not None:
-        elapsed_days = max(0.0, (now - last_reviewed_at).total_seconds() / 86400.0)
+    if last_rev_utc is not None:
+        elapsed_days = max(0.0, (now_utc - last_rev_utc).total_seconds() / 86400.0)
 
     if reps > 0 and current_interval > 0.0 and elapsed_days is not None and elapsed_days < (current_interval * 0.5):
         # Repaso demasiado temprano (<50% del intervalo): no inflar repeticiones ni acortar vencimiento
-        preserved_due = existing_next_review_at or (now + timedelta(days=current_interval))
-        if preserved_due < now + timedelta(days=current_interval):
-            preserved_due = now + timedelta(days=current_interval)
+        preserved_due = existing_due_utc or (now_utc + timedelta(days=current_interval))
+        if preserved_due < now_utc + timedelta(days=current_interval):
+            preserved_due = now_utc + timedelta(days=current_interval)
 
         return SM2Result(
             repetitions=reps,
             interval_days=current_interval,
             ease_factor=round(ef, 2),
-            lapses=int(lapses),
+            lapses=safe_lapses,
             status=_derive_status(reps, current_interval),
             next_review_at=preserved_due,
         )
@@ -182,16 +208,16 @@ def calculate_sm2(
     new_interval = round(min(MAX_INTERVAL_DAYS, max(1.0, new_interval)), 2)
     new_repetitions = reps + 1
     new_status = _derive_status(new_repetitions, new_interval)
-    next_review = now + timedelta(days=new_interval)
+    next_review = now_utc + timedelta(days=new_interval)
 
-    if existing_next_review_at is not None and next_review < existing_next_review_at:
-        next_review = existing_next_review_at
+    if existing_due_utc is not None and next_review < existing_due_utc:
+        next_review = existing_due_utc
 
     return SM2Result(
         repetitions=new_repetitions,
         interval_days=new_interval,
         ease_factor=new_ef,
-        lapses=int(lapses),
+        lapses=safe_lapses,
         status=new_status,
         next_review_at=next_review,
     )

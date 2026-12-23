@@ -11,8 +11,10 @@ from models import Sentence
 
 def _sanitize_fts_token(word: str) -> str:
     """Limpia la palabra para construir una consulta FTS5 segura sin operadores sintácticos."""
-    cleaned = re.sub(r"[^a-zA-Z0-9'\-]", "", (word or "").strip())
-    return cleaned.lower()
+    cleaned = re.sub(r"[^a-zA-Z0-9'\-]", "", (word or "").strip()).lower()
+    if not re.search(r"[a-z0-9]", cleaned):
+        return ""
+    return cleaned
 
 
 class ExcelDataProvider(IDataProvider):

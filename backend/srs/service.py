@@ -22,10 +22,20 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _normalize_mode(mode: Optional[str]) -> str:
+    m = (mode or "fill").strip().lower()
+    if m in ("listen", "audio"):
+        return "listen"
+    if m == "choice":
+        return "choice"
+    return "fill"
+
+
 def _resolve_exercise_type(mode: str) -> ExerciseType:
-    if mode == "choice":
+    normalized = _normalize_mode(mode)
+    if normalized == "choice":
         return ExerciseType.MULTIPLE_CHOICE
-    if mode in ("listen", "audio"):
+    if normalized == "listen":
         return ExerciseType.AUDIO_COMPLETION
     return ExerciseType.COMPLETE_SENTENCE
 
@@ -90,16 +100,23 @@ class SRSService:
         """
         Registra un evento en `exercise_log` y actualiza el estado SM-2 en `user_vocabulary_progress`.
         """
-        ts = now or _utcnow()
+        ts = now.astimezone(timezone.utc).replace(tzinfo=None) if (now and now.tzinfo) else (now or _utcnow())
         norm_target = normalize_word(target_word)
         norm_lemma = normalize_word(lemma) if lemma else ""
         canonical = norm_lemma or norm_target
+        normalized_mode = _normalize_mode(exercise_mode)
+        safe_hints = max(0, int(hints_used))
+        safe_response_ms = (
+            int(response_time_ms)
+            if response_time_ms is not None and int(response_time_ms) > 0
+            else None
+        )
 
         quality = compute_quality(
             is_correct=is_correct,
-            hints_used=hints_used,
-            response_time_ms=response_time_ms,
-            mode=exercise_mode,
+            hints_used=safe_hints,
+            response_time_ms=safe_response_ms,
+            mode=normalized_mode,
         )
 
         progress: Optional[UserVocabularyProgress] = None
@@ -166,10 +183,10 @@ class SRSService:
             user_answer=user_answer,
             is_correct=is_correct,
             quality=quality,
-            exercise_mode=exercise_mode,
+            exercise_mode=normalized_mode,
             difficulty=difficulty,
-            hints_used=max(0, int(hints_used)),
-            response_time_ms=response_time_ms,
+            hints_used=safe_hints,
+            response_time_ms=safe_response_ms,
             created_at=ts,
         )
         db.add(log)
@@ -272,6 +289,7 @@ class SRSService:
             recent_ids = self._get_recent_sentence_ids_for_word(db, candidate.id, limit=10)
             # Intentar hasta 3 oraciones distintas si el Composer rechaza por longitud/PROPN
             attempted_ids = list(recent_ids)
+            rejected_ids: set[int] = set()
             for _ in range(3):
                 sentence_data = data_provider.get_sentence_by_word(
                     candidate.word_text,
@@ -280,7 +298,12 @@ class SRSService:
                 if not sentence_data:
                     break
 
-                attempted_ids.append(sentence_data["id_sentence"])
+                sid = sentence_data["id_sentence"]
+                if sid in rejected_ids:
+                    # El proveedor volvió a entregar una oración ya rechazada en esta ronda; cortar ciclo
+                    break
+
+                attempted_ids.append(sid)
                 try:
                     context = StrategyContext(CriteriaType.TARGET_WORD, target_word=candidate.word_text)
                     composer = Composer(spacy_model, context)
@@ -290,7 +313,7 @@ class SRSService:
                         exercise_type=ex_type,
                     )
                     return {
-                        "id_sentence": sentence_data["id_sentence"],
+                        "id_sentence": sid,
                         "original_sentence": sentence_data["original_sentence"],
                         "traduced_sentence": sentence_data["traduced_sentence"],
                         "exercise": exercise,
@@ -307,6 +330,7 @@ class SRSService:
                         },
                     }
                 except (SentenceLengthError, NoValidWordsError):
+                    rejected_ids.add(sid)
                     continue
 
         # Fallback: práctica de vocabulario nuevo con palabra más rara (o aleatoria si falla)
@@ -491,7 +515,7 @@ class SRSService:
             "listen": {"total": 0, "correct": 0},
         }
         for log in all_logs:
-            m = log.exercise_mode if log.exercise_mode in mode_stats else "fill"
+            m = _normalize_mode(log.exercise_mode)
             mode_stats[m]["total"] += 1
             if log.is_correct:
                 mode_stats[m]["correct"] += 1
